@@ -131,6 +131,9 @@ export const MODELS: readonly ModelPrice[] = [
   },
 ];
 
+/** Every provider, in display order. */
+export const PROVIDERS: readonly Provider[] = ["openai", "anthropic", "google"];
+
 export const PROVIDER_LABELS: Record<Provider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
