@@ -4,7 +4,13 @@
  */
 export type SendEvent =
   | { type: "text"; text: string }
+  /** Real token counts reported by the provider, sent once when the reply ends. */
+  | { type: "usage"; inputTokens: number; outputTokens: number }
   | { type: "error"; message: string };
+
+function isCount(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0;
+}
 
 export function encodeEvent(event: SendEvent): string {
   return `${JSON.stringify(event)}\n`;
@@ -18,6 +24,13 @@ export function parseEventLine(line: string): SendEvent | null {
     const value = JSON.parse(trimmed) as Record<string, unknown>;
     if (value.type === "text" && typeof value.text === "string") {
       return { type: "text", text: value.text };
+    }
+    if (
+      value.type === "usage" &&
+      isCount(value.inputTokens) &&
+      isCount(value.outputTokens)
+    ) {
+      return { type: "usage", inputTokens: value.inputTokens, outputTokens: value.outputTokens };
     }
     if (value.type === "error" && typeof value.message === "string") {
       return { type: "error", message: value.message };

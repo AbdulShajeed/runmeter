@@ -59,6 +59,11 @@ export async function handleSend(
         for await (const part of result.stream) {
           if (part.type === "text-delta") {
             send({ type: "text", text: part.text });
+          } else if (part.type === "finish") {
+            const { inputTokens, outputTokens } = part.totalUsage;
+            if (inputTokens !== undefined && outputTokens !== undefined) {
+              send({ type: "usage", inputTokens, outputTokens });
+            }
           } else if (part.type === "error") {
             const message = part.error instanceof Error ? part.error.message : "The provider returned an error.";
             send({ type: "error", message: redact(message) });

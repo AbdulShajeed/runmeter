@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { sendPrompt } from "@/lib/ai/client";
+import { actualCost, estimateError, resolveUsage, type Usage } from "@/lib/cost/actual";
 import { calculateCost, formatUsd } from "@/lib/cost/calculate";
 import { getBrowserKey, useBrowserKeys } from "@/lib/keys/browser";
 import {
@@ -27,6 +28,7 @@ export function Chat() {
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [finished, setFinished] = useState<Finished | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const estimate = useMemo(() => {
@@ -55,6 +57,12 @@ export function Chat() {
     setSending(true);
     setReply("");
     setError(null);
+    setFinished(null);
+
+    let reported: { inputTokens: number; outputTokens: number } | undefined;
+    let failed = false;
+    let text = "";
+    const sentWith = { model, estimatedCost: estimate.cost.totalCost, estimatedTokens: { inputTokens: estimate.inputTokens, outputTokens: replyTokens } };
 
     try {
       await sendPrompt({
@@ -63,10 +71,30 @@ export function Chat() {
         apiKey,
         signal: controller.signal,
         onEvent: (event) => {
-          if (event.type === "text") setReply((r) => r + event.text);
-          else setError(event.message);
+          if (event.type === "text") {
+            text += event.text;
+            setReply((r) => r + event.text);
+          } else if (event.type === "usage") {
+            reported = { inputTokens: event.inputTokens, outputTokens: event.outputTokens };
+          } else {
+            failed = true;
+            setError(event.message);
+          }
         },
       });
+      if (!failed && text) {
+        // Prefer the provider's real token counts over our estimate.
+        const usage = resolveUsage(reported, {
+          inputTokens: estimateTokens(prompt),
+          outputTokens: estimateTokens(text),
+        });
+        setFinished({
+          modelName: sentWith.model.name,
+          usage,
+          cost: actualCost(sentWith.model, usage).totalCost,
+          estimatedCost: sentWith.estimatedCost,
+        });
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(e instanceof Error ? e.message : "The request failed.");
@@ -215,9 +243,34 @@ export function Chat() {
           <p aria-live="polite" className="mt-2 whitespace-pre-wrap text-sm leading-6">
             {reply || "..."}
           </p>
+          {finished && <FinishedSummary finished={finished} />}
         </div>
       )}
     </section>
+  );
+}
+
+interface Finished {
+  modelName: string;
+  usage: Usage;
+  cost: number;
+  estimatedCost: number;
+}
+
+function FinishedSummary({ finished }: { finished: Finished }) {
+  const { usage, cost, estimatedCost } = finished;
+  const off = estimateError(estimatedCost, cost);
+  return (
+    <p className="mt-4 border-t border-zinc-200 pt-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+      {usage.estimated ? "The provider did not report usage, so this is an estimate: " : "Real usage: "}
+      <strong>{usage.inputTokens.toLocaleString()}</strong> prompt tokens and{" "}
+      <strong>{usage.outputTokens.toLocaleString()}</strong> reply tokens on {finished.modelName}, costing{" "}
+      <strong className="text-zinc-900 dark:text-zinc-100">{formatUsd(cost)}</strong>
+      {off !== null && !usage.estimated && (
+        <> (estimated {formatUsd(estimatedCost)}, {off >= 0 ? "+" : ""}{off.toFixed(0)}%)</>
+      )}
+      .
+    </p>
   );
 }
 

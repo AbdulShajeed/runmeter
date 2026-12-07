@@ -27,7 +27,15 @@ describe("handleSend", () => {
     expect(await events(response)).toEqual([
       { type: "text", text: "Hel" },
       { type: "text", text: "lo!" },
+      { type: "usage", inputTokens: 11, outputTokens: 7 },
     ]);
+  });
+
+  it("ends the stream with the real token usage reported by the provider", async () => {
+    const deps = { createModel: () => mockModel({ chunks: ["a", "b"], inputTokens: 42, outputTokens: 9 }) };
+    const list = await events(await handleSend(post(valid), deps));
+    expect(list.at(-1)).toEqual({ type: "usage", inputTokens: 42, outputTokens: 9 });
+    expect(list.filter((e) => e.type === "usage")).toHaveLength(1);
   });
 
   it("passes the key, provider and model to the model factory for this call only", async () => {
