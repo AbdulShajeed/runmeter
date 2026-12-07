@@ -6,6 +6,7 @@ import { sendPrompt } from "@/lib/ai/client";
 import { actualCost, estimateError, resolveUsage, type Usage } from "@/lib/cost/actual";
 import { calculateCost, formatUsd } from "@/lib/cost/calculate";
 import { getBrowserKey, useBrowserKeys } from "@/lib/keys/browser";
+import { addBrowserRun } from "@/lib/runlog/browser";
 import {
   MODELS,
   PROVIDER_LABELS,
@@ -64,6 +65,27 @@ export function Chat() {
     let text = "";
     const sentWith = { model, estimatedCost: estimate.cost.totalCost, estimatedTokens: { inputTokens: estimate.inputTokens, outputTokens: replyTokens } };
 
+    // Every send goes in the run log, success or not. Only sizes and costs are kept, never the text.
+    const record = (
+      fields: { status: "ok" | "failed" } & Partial<{
+        inputTokens: number;
+        outputTokens: number;
+        estimated: boolean;
+        costUsd: number;
+      }>,
+    ) =>
+      addBrowserRun({
+        provider: sentWith.model.provider,
+        modelId: sentWith.model.id,
+        modelName: sentWith.model.name,
+        inputTokens: 0,
+        outputTokens: 0,
+        estimated: false,
+        costUsd: 0,
+        promptChars: prompt.length,
+        ...fields,
+      });
+
     try {
       await sendPrompt({
         model: model.id,
@@ -82,22 +104,51 @@ export function Chat() {
           }
         },
       });
-      if (!failed && text) {
+      if (failed && !text) {
+        record({ status: "failed" });
+      } else if (text) {
         // Prefer the provider's real token counts over our estimate.
         const usage = resolveUsage(reported, {
           inputTokens: estimateTokens(prompt),
           outputTokens: estimateTokens(text),
         });
+        const cost = actualCost(sentWith.model, usage).totalCost;
         setFinished({
           modelName: sentWith.model.name,
           usage,
-          cost: actualCost(sentWith.model, usage).totalCost,
+          cost,
           estimatedCost: sentWith.estimatedCost,
         });
+        record({
+          status: "ok",
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          estimated: usage.estimated,
+          costUsd: cost,
+        });
+      } else {
+        // Nothing came back (for example the reply was empty): still log the send.
+        record({ status: "failed" });
       }
     } catch (e) {
-      if (!controller.signal.aborted) {
-        setError(e instanceof Error ? e.message : "The request failed.");
+      if (controller.signal.aborted && text) {
+        // Stopped part-way: the provider reported nothing, so log what we can estimate.
+        const usage = resolveUsage(undefined, {
+          inputTokens: estimateTokens(prompt),
+          outputTokens: estimateTokens(text),
+        });
+        record({
+          status: "ok",
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          estimated: true,
+          costUsd: actualCost(sentWith.model, usage).totalCost,
+        });
+      } else {
+        record({ status: "failed" });
+        if (!controller.signal.aborted) {
+          setError(e instanceof Error ? e.message : "The request failed.");
+        }
       }
     } finally {
       abortRef.current = null;

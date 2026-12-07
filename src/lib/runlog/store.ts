@@ -12,14 +12,8 @@ export interface RunLogOptions {
   newId?: () => string;
 }
 
-/** Newest first. Entries that fail validation (old format, hand edits) are skipped. */
-function readAll(storage: LogStorage): RunEntry[] {
-  let raw: string | null;
-  try {
-    raw = storage.getItem(RUN_LOG_KEY);
-  } catch {
-    return [];
-  }
+/** Turn the stored text back into entries. Entries that fail validation (old format, hand edits) are skipped. */
+export function parseRunLog(raw: string | null): RunEntry[] {
   if (!raw) return [];
   let data: unknown;
   try {
@@ -32,6 +26,14 @@ function readAll(storage: LogStorage): RunEntry[] {
     const parsed = runEntrySchema.safeParse(item);
     return parsed.success ? [parsed.data] : [];
   });
+}
+
+function readAll(storage: LogStorage): RunEntry[] {
+  try {
+    return parseRunLog(storage.getItem(RUN_LOG_KEY));
+  } catch {
+    return [];
+  }
 }
 
 /** A log of every send, kept in the browser only. */
