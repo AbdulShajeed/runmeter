@@ -51,7 +51,7 @@ export default function Home() {
       <main id="main-content" className="flex-1">
         <section className="mx-auto max-w-3xl px-6 pb-20 pt-16 text-center sm:pt-24">
           <p className="mb-4 inline-block rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            Bring your own key. Nothing leaves your browser.
+            Bring your own key. Saved in your browser, never stored on a server.
           </p>
           <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
             See what a prompt will cost before you send it.
