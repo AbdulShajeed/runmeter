@@ -3,9 +3,9 @@ import type { Provider } from "../pricing/models";
 import { createModel } from "./providers";
 import { encodeEvent } from "./events";
 import { parseSendRequest } from "./schema";
+import { KEY_HEADER } from "./send-constants";
 
-/** Header that carries the caller's own API key for this one request. */
-export const KEY_HEADER = "x-runmeter-key";
+export { KEY_HEADER };
 
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" };
 
