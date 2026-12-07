@@ -1,7 +1,8 @@
 import { streamText, type LanguageModel } from "ai";
-import { getModel, type Provider } from "../pricing/models";
+import type { Provider } from "../pricing/models";
 import { createModel } from "./providers";
 import { encodeEvent } from "./events";
+import { parseSendRequest } from "./schema";
 
 /** Header that carries the caller's own API key for this one request. */
 export const KEY_HEADER = "x-runmeter-key";
@@ -29,27 +30,23 @@ export async function handleSend(
   request: Request,
   deps: SendDeps = defaultDeps,
 ): Promise<Response> {
-  const apiKey = request.headers.get(KEY_HEADER)?.trim();
-  if (!apiKey) return problem(401, "Add an API key for this provider in Settings.");
-
-  let body: { model?: unknown; prompt?: unknown };
+  let body: unknown;
   try {
     body = await request.json();
   } catch {
     return problem(400, "The request body must be JSON.");
   }
 
-  const price = typeof body.model === "string" ? getModel(body.model) : undefined;
-  if (!price) return problem(400, "Unknown model.");
-  if (typeof body.prompt !== "string" || !body.prompt.trim()) {
-    return problem(400, "Write a prompt first.");
-  }
+  const parsed = parseSendRequest(body, request.headers.get(KEY_HEADER));
+  if (!parsed.ok) return problem(parsed.status, parsed.message);
+  const { price, prompt, maxOutputTokens, apiKey } = parsed.value;
 
   const redact = (text: string) => text.split(apiKey).join("[key]");
 
   const result = streamText({
     model: deps.createModel(price.provider, price.id, apiKey),
-    prompt: body.prompt,
+    prompt,
+    maxOutputTokens,
     maxRetries: 0,
   });
 
