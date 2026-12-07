@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Estimator } from "@/components/estimator";
+import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Estimate a prompt | Runmeter",
@@ -10,11 +10,7 @@ export const metadata: Metadata = {
 export default function EstimatePage() {
   return (
     <div className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
-        <Link href="/" className="text-lg font-semibold tracking-tight">
-          Run<span className="text-emerald-500">meter</span>
-        </Link>
-      </header>
+      <SiteHeader />
       <main id="main-content" className="mx-auto w-full max-w-3xl flex-1 px-6 pb-16">
         <h1 className="text-3xl font-semibold tracking-tight">
           Estimate a prompt
